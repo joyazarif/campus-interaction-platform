@@ -1,0 +1,221 @@
+"""
+Campus Platform - GraphQL Schema
+GraphQL API at http://localhost:4000
+"""
+
+# ─── Enums ────────────────────────────────────────────────────────────────
+
+enum RoomStatus {
+  AVAILABLE
+  OCCUPIED
+}
+
+enum UserRole {
+  STUDENT
+  STAFF
+}
+
+enum ParticipantStatus {
+  ACCEPTED
+  DECLINED
+  PENDING
+}
+
+enum NotificationType {
+  EMAIL
+  IN_APP
+}
+
+"""
+Event kind derived from the notification payload.
+It is not stored in the database and is resolved at query time.
+"""
+enum NotificationEventKind {
+  CREATED
+  UPDATED
+  DELETED
+  INFO
+}
+
+# ─── Types ────────────────────────────────────────────────────────────────
+
+type Equipment {
+  id: ID!
+  name: String!
+}
+
+type Room {
+  id: ID!
+  name: String!
+  location: String!
+  capacity: Int!
+  status: RoomStatus!
+  equipments: [Equipment!]!
+}
+
+"""
+Room with all appointments.
+"""
+type RoomWithAppointments {
+  id: ID!
+  name: String!
+  location: String!
+  capacity: Int!
+  status: RoomStatus!
+  equipments: [Equipment!]!
+  appointments: [Appointment!]!
+}
+
+"""
+Room with only the next upcoming appointment, if available.
+"""
+type RoomWithNextAppointment {
+  id: ID!
+  name: String!
+  location: String!
+  capacity: Int!
+  status: RoomStatus!
+  equipments: [Equipment!]!
+  nextAppointment: Appointment
+}
+
+type CampusUser {
+  id: ID!
+  name: String!
+  email: String!
+  role: UserRole!
+  createdAt: String!
+}
+
+type AppointmentParticipant {
+  appointmentId: ID!
+  userId: ID!
+  status: ParticipantStatus!
+  user: CampusUser!
+}
+
+type Appointment {
+  id: ID!
+  title: String!
+  description: String
+  startTime: String!
+  endTime: String!
+  room: Room!
+  createdBy: ID!
+  participants: [AppointmentParticipant!]!
+}
+
+type Notification {
+  id: ID!
+  userId: ID!
+  type: NotificationType!
+  """
+  Derived from the notification payload at query time.
+  """
+  eventKind: NotificationEventKind!
+  message: String!
+  isRead: Boolean!
+  createdAt: String!
+}
+
+# ─── Queries ──────────────────────────────────────────────────────────────
+
+type Query {
+  "All rooms with their equipment."
+  rooms: [Room!]!
+
+  "Rooms without overlapping appointments in the given time window."
+  freeRooms(startTime: String!, endTime: String!): [Room!]!
+
+  "All appointments, optionally filtered by room."
+  appointments(roomId: ID): [Appointment!]!
+
+  "Single appointment by ID. Returns null if not found."
+  appointment(id: ID!): Appointment
+
+  "All rooms, each with its full appointment list."
+  roomsWithAppointments: [RoomWithAppointments!]!
+
+  "All rooms, each with only their upcoming appointments."
+  roomsWithUpcomingAppointments: [RoomWithAppointments!]!
+
+  "One room or all rooms with a full appointment list. Matches roomsWithAppointments when roomId is omitted."
+  appointmentsPerRoom(roomId: ID): [RoomWithAppointments!]!
+
+  "All rooms, each with the next scheduled appointment, if available."
+  roomsWithNextAppointment: [RoomWithNextAppointment!]!
+
+  "All registered users."
+  users: [CampusUser!]!
+
+  "All equipment records."
+  equipments: [Equipment!]!
+
+  "Notifications for a user. Returns all notifications if userId is omitted."
+  notifications(userId: ID): [Notification!]!
+
+  "Unread notifications for a user. Counts all unread items if userId is omitted."
+  unreadNotificationCount(userId: ID): Int!
+}
+
+# ─── Mutations ────────────────────────────────────────────────────────────
+
+type Mutation {
+  # Ausstattung
+  createEquipment(name: String!): Equipment!
+  updateEquipment(id: ID!, name: String!): Equipment!
+  deleteEquipment(id: ID!): Boolean!
+
+  # Raum
+  createRoom(
+    name: String!
+    capacity: Int!
+    location: String!
+    status: RoomStatus!
+    equipmentIds: [ID!]!
+  ): Room!
+
+  updateRoom(
+    id: ID!
+    name: String!
+    capacity: Int!
+    location: String!
+    status: RoomStatus!
+    equipmentIds: [ID!]!
+  ): Room!
+
+  deleteRoom(id: ID!): Boolean!
+
+  # Benutzer
+  updateUser(id: ID!, name: String!, role: UserRole!): CampusUser!
+  deleteUser(id: ID!): Boolean!
+
+  # Appointments
+  "Create an appointment. Returns a GraphQL error with a 409-equivalent response on room conflict."
+  createAppointment(
+    title: String!
+    description: String
+    roomId: ID!
+    startTime: String!
+    endTime: String!
+    participantIds: [ID!]! = []
+  ): Appointment!
+
+  "Update an appointment. Returns a GraphQL error with a 409-equivalent response on room conflict."
+  updateAppointment(
+    id: ID!
+    title: String!
+    description: String
+    roomId: ID!
+    startTime: String!
+    endTime: String!
+    participantIds: [ID!]! = []
+  ): Appointment!
+
+  deleteAppointment(id: ID!): Boolean!
+
+  # Notifications
+  markNotificationRead(id: ID!, isRead: Boolean!): Notification!
+  markAllNotificationsRead(userId: ID): Int!
+  deleteNotification(id: ID!): Boolean!
+}

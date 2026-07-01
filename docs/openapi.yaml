@@ -1,0 +1,506 @@
+openapi: 3.0.3
+info:
+  title: Campus Interaction Platform REST API
+  description: |
+    REST API for the Campus Interaction Platform.
+    It provides room and appointment management with conflict checking.
+
+    Base URL: `http://localhost:3000`
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:3000
+    description: Local development server
+
+tags:
+  - name: Rooms
+    description: Room management - CRUD and availability
+  - name: Appointments
+    description: Appointment management - CRUD with conflict checking
+
+paths:
+
+  # ─── Rooms ───────────────────────────────────────────────────────────────
+
+  /rooms:
+    get:
+      tags: [Rooms]
+      summary: List all rooms
+      description: Returns all rooms sorted by name, each with its assigned equipment.
+      responses:
+        "200":
+          description: Array of rooms
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Room"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+    post:
+      tags: [Rooms]
+      summary: Create a room
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoomInput"
+            example:
+              name: "Seminarraum A"
+              location: "Building 1, 2nd floor"
+              capacity: 30
+              status: "available"
+              equipmentIds: []
+      responses:
+        "200":
+          description: Angelegter Raum
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Room"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /rooms/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+
+    get:
+      tags: [Rooms]
+      summary: Get a room by ID
+      responses:
+        "200":
+          description: Raumobjekt
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Room"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+    put:
+      tags: [Rooms]
+      summary: Update a room
+      description: Replaces all room fields. All fields must be sent even if they do not change.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoomInput"
+      responses:
+        "200":
+          description: Aktualisierter Raum
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Room"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+    delete:
+      tags: [Rooms]
+      summary: Delete a room
+      description: Returns 409 if the room already has appointments.
+      responses:
+        "200":
+          description: Deletion confirmed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Room deleted"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  # ─── Appointments ───────────────────────────────────────────────────────
+
+  /appointments:
+    get:
+      tags: [Appointments]
+      summary: List appointments
+      description: Returns all appointments. Use the optional `roomId` query parameter to filter by room.
+      parameters:
+        - name: roomId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+          description: Filter by a specific room
+      responses:
+        "200":
+          description: Array of appointments
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Appointment"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+    post:
+      tags: [Appointments]
+      summary: Create an appointment
+      description: |
+        Creates an appointment for the given room and time range.
+        Returns 409 if the room is already booked for an overlapping time range.
+        If `createdBy` is omitted, the oldest user in the database is used as the creator.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppointmentInput"
+            example:
+              title: "Team meeting"
+              description: "Weekly sync"
+              roomId: "123e4567-e89b-12d3-a456-426614174000"
+              startTime: "2026-06-10T09:00:00.000Z"
+              endTime: "2026-06-10T10:00:00.000Z"
+              participantIds: []
+      responses:
+        "200":
+          description: Angelegter Termin
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Appointment"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /appointments/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+
+    get:
+      tags: [Appointments]
+      summary: Get an appointment by ID
+      responses:
+        "200":
+          description: Terminobjekt
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Appointment"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+    put:
+      tags: [Appointments]
+      summary: Update an appointment
+      description: |
+        Replaces all appointment fields.
+        Returns 409 if the new time range overlaps with another booking in the same room.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppointmentInput"
+      responses:
+        "200":
+          description: Aktualisierter Termin
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Appointment"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+    delete:
+      tags: [Appointments]
+      summary: Delete an appointment
+      responses:
+        "200":
+          description: Deletion confirmed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Appointment deleted"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+# ─── Reusable Components ─────────────────────────────────────────────────
+
+components:
+
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+      description: UUID of the resource
+
+  responses:
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: "Room not found"
+    ValidationError:
+      description: Invalid input
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: "The end time must be after the start time"
+    Conflict:
+      description: Business conflict, for example a double booking or related appointments
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: "The room is already booked for this time range"
+    InternalError:
+      description: Unexpected server error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: "Failed to fetch rooms"
+
+  schemas:
+
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+
+    RoomStatus:
+      type: string
+      enum: [available, occupied]
+      description: Lowercase status value as stored in the database
+
+    Equipment:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: "Projector"
+
+    Room:
+      type: object
+      required: [id, name, location, capacity, status, equipments, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: "Seminar Room A"
+        location:
+          type: string
+          example: "Building 1, 2nd floor"
+        capacity:
+          type: integer
+          minimum: 1
+          example: 30
+        status:
+          $ref: "#/components/schemas/RoomStatus"
+        equipments:
+          type: array
+          items:
+            $ref: "#/components/schemas/Equipment"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    RoomInput:
+      type: object
+      required: [name, location, capacity, status, equipmentIds]
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 120
+          example: "Seminar Room A"
+        location:
+          type: string
+          minLength: 2
+          maxLength: 160
+          example: "Building 1, 2nd floor"
+        capacity:
+          type: integer
+          minimum: 1
+          maximum: 5000
+          example: 30
+        status:
+          type: string
+          description: Case is ignored. Valid values are `available` and `occupied`.
+          example: "available"
+        equipmentIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: UUIDs of existing equipment records to associate with the room
+
+    ParticipantStatus:
+      type: string
+      enum: [pending, accepted, declined]
+
+    User:
+      type: object
+      required: [id, name, email, role, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          enum: [student, staff]
+        createdAt:
+          type: string
+          format: date-time
+
+    AppointmentParticipant:
+      type: object
+      required: [appointmentId, userId, status, user]
+      properties:
+        appointmentId:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/ParticipantStatus"
+        user:
+          $ref: "#/components/schemas/User"
+
+    Appointment:
+      type: object
+      required: [id, title, startTime, endTime, roomId, createdBy, createdAt, updatedAt, room, creator, participants]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          example: "Team meeting"
+        description:
+          type: string
+          nullable: true
+          example: "Weekly sync"
+        startTime:
+          type: string
+          format: date-time
+        endTime:
+          type: string
+          format: date-time
+        roomId:
+          type: string
+          format: uuid
+        createdBy:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        room:
+          $ref: "#/components/schemas/Room"
+        creator:
+          $ref: "#/components/schemas/User"
+        participants:
+          type: array
+          items:
+            $ref: "#/components/schemas/AppointmentParticipant"
+
+    AppointmentInput:
+      type: object
+      required: [title, roomId, startTime, endTime]
+      properties:
+        title:
+          type: string
+          minLength: 3
+          maxLength: 140
+          example: "Team meeting"
+        description:
+          type: string
+          maxLength: 1200
+          nullable: true
+          example: "Weekly sync"
+        roomId:
+          type: string
+          format: uuid
+        startTime:
+          type: string
+          format: date-time
+          example: "2026-06-10T09:00:00.000Z"
+        endTime:
+          type: string
+          format: date-time
+          example: "2026-06-10T10:00:00.000Z"
+        participantIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+          default: []
+          description: UUIDs of existing users to add as participants
